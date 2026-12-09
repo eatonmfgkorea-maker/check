@@ -170,7 +170,7 @@ const { useState, useEffect, useMemo, useRef, useCallback } = React;
 /* ============================================================
    설정 / 상수
    ============================================================ */
-const APP_VERSION = "V105";   // V105: FTIV 현황판 QR — 조치사항 글자색을 비가동 내용과 같은 색으로
+const APP_VERSION = "V106";   // V106: FTIV 현황판 QR — 조치사항 글자색을 따로 고른 색으로 / V105: FTIV 현황판 QR — 조치사항 글자색을 비가동 내용과 같은 색으로
 // V104 : V104: FTIV 현황판 QR — 새 현황판 양식(( ) 재작업 표기 없음, 리워크 구간 점선 아래 RW 구분, 비가동 글자색, 정시 5번째 칸 숨김)
 // V103 : V103: FTIV 현황판 QR — 불량 칸 6칸(총불량·OPR·OVR·코일조립·코일저항·기타)
 // V102 : V102: FTIV 현황판 QR — 재작업분 ( ) 표기(누적 49(2), 불량 20(10)), 현재 시각은 사진에 넣지 않음
@@ -2027,8 +2027,8 @@ function renderFtivBoardV2(root, o){
     idles.map((it, j) => {
       if(!inHalf(it, h)) return "";
       const col = F3 && it[5] ? esc(it[5]) : it[0] === "p" ? "g" : "r";
-      const end = it[0] === "n" ? "" : it[3] ? `<b>~${esc(it[3])}</b> <small>(${minutesOf(it[1], it[3])}분)</small> ` : `<span class="${col}">(진행 중)</span> `;
-      const lc = !F3 ? "k" : it[5] ? esc(it[5]) : it[0] === "n" ? "k" : it[0] === "p" ? "g" : "r";   // 조치사항 글자색 = 비가동 내용과 같은 색
+      const end = it[0] === "n" ? "" : it[3] ? `<b>~${esc(it[3])}</b> <small>(${minutesOf(it[1], it[3])}분)</small> ` : `<span class="${it[7] ? esc(it[7]) : col}">(진행 중)</span> `;
+      const lc = !F3 ? "k" : it[7] ? esc(it[7]) : it[5] ? esc(it[5]) : it[0] === "n" ? "k" : it[0] === "p" ? "g" : "r";   // 조치사항 글자색 : 따로 고른 색(it[7]), 없으면 비가동 내용과 같은 색
       return `<div class="ln idle ${lc}" data-pair="${i}-${j}">${end}${esc(it[4] || "")}</div>`;
     }).join("");
 
