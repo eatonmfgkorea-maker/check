@@ -170,7 +170,7 @@ const { useState, useEffect, useMemo, useRef, useCallback } = React;
 /* ============================================================
    설정 / 상수
    ============================================================ */
-const APP_VERSION = "V107";   // V107: FTIV 현황판 QR — 작업자 이름이 길면 글자를 줄여 잘리지 않게 / V106: FTIV 현황판 QR — 조치사항 글자색을 따로 고른 색으로 / V105: FTIV 현황판 QR — 조치사항 글자색을 비가동 내용과 같은 색으로
+const APP_VERSION = "V108";   // V108: FTIV 현황판 사진을 올리면 지정 메일로도 보냄(불량 공지 메일 스크립트 경유) / V107: FTIV 현황판 QR — 작업자 이름이 길면 글자를 줄여 잘리지 않게 / V106: FTIV 현황판 QR — 조치사항 글자색을 따로 고른 색으로 / V105: FTIV 현황판 QR — 조치사항 글자색을 비가동 내용과 같은 색으로
 // V104 : V104: FTIV 현황판 QR — 새 현황판 양식(( ) 재작업 표기 없음, 리워크 구간 점선 아래 RW 구분, 비가동 글자색, 정시 5번째 칸 숨김)
 // V103 : V103: FTIV 현황판 QR — 불량 칸 6칸(총불량·OPR·OVR·코일조립·코일저항·기타)
 // V102 : V102: FTIV 현황판 QR — 재작업분 ( ) 표기(누적 49(2), 불량 20(10)), 현재 시각은 사진에 넣지 않음
@@ -181,6 +181,7 @@ const BRIEFING_TIME = "08:35 ~ 08:40";   // 조회시간 고정값 (변경 불�
 // ▼ Apps Script 배포 후 /exec URL 을 여기에 넣으면 자동 백업/동기화가 켜집니다.
 //   비워두면 이 기기(localStorage/IndexedDB)에만 저장됩니다.
 const GAS_URL = "https://script.google.com/macros/s/AKfycbx5PYLCxncWe33YZZJ8I9Xar8AHNncQxMZdoxolR0JR28DU7chKZHGWxXfmsYCjv5jF/exec";
+const BOARD_MAIL_URL = "https://script.google.com/macros/s/AKfycbzeEfPyQWHFUWeKBXalMVTUy4GtaWcVfq4A9UAvp1biOq2snfiCiNYhtIap7R_41nP_/exec";   // V108: FTIV 현황판 사진 메일 (MFG 포털 «불량 공지 메일» Apps Script v6+, 받는 곳은 스크립트에 고정)
 const TELEGRAM_RELAY_URL = "https://script.google.com/macros/s/AKfycbzmZHQ3xdwLn3tN227OW5PPIlGOBtBH6UzSt6NBvf3QcAB-vSTxqaxsF9xVvRmo3_jm/exec";
 
 // ▼ 이 앱이 배포된 주소 (결재 알림 메일의 "결재하러 가기" 링크에 사용). 실제 호스팅 주소로 맞추세요.
@@ -330,6 +331,15 @@ async function sendBoardPhotoToTelegram(file, meta, b64pre){
     await fetch(TELEGRAM_RELAY_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
       body: JSON.stringify({imageB64:b64, filename:fname, caption:cap})});
   }catch(e){ /* 텔레그램 전송 실패는 무시 — 사진 업로드 자체엔 영향 없음 */ }
+}
+// V108: FTIV 라인 현황판 사진 → 메일 (실패해도 업로드에는 영향 없음, 기다리지 않음)
+async function sendBoardPhotoMail(file, meta){
+  if(!BOARD_MAIL_URL || !/FTIV/i.test((meta&&meta.line)||"")) return;
+  try{
+    const b64 = await makeThumbB64(file, 2400);   // 긴 변 2400px JPEG — 원본(수 MB)보다 가볍고 글씨는 읽힘
+    await fetch(BOARD_MAIL_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body: JSON.stringify({board:{line:meta.line||"FTIV", date:meta.date||"", shift:meta.shift||"", name:file.name||"", b64}})});
+  }catch(e){ console.warn("현황판 사진 메일 실패", e); }
 }
 async function gasPhotoUpload(file, meta){
   if(!GAS_URL) return {ok:false, err:"GAS 미설정"};
@@ -844,6 +854,7 @@ async function apiPhotoList(){
 async function apiPhotoUpload(file, meta){
   const j = await gasPhotoUpload(file, meta);          // 원본 → 구글 드라이브 (기존 그대로)
   if(!(j && j.ok)) return j;
+  sendBoardPhotoMail(file, meta);                     // V108: FTIV 라인이면 메일로도 (기다리지 않음)
   try{
     const f0 = j.file || j.data || {};
     const driveId = j.id || f0.id || "";
