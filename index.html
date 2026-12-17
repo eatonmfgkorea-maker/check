@@ -170,7 +170,7 @@ const { useState, useEffect, useMemo, useRef, useCallback } = React;
 /* ============================================================
    설정 / 상수
    ============================================================ */
-const APP_VERSION = "V108";   // V108: FTIV 현황판 사진을 올리면 지정 메일로도 보냄(불량 공지 메일 스크립트 경유) / V107: FTIV 현황판 QR — 작업자 이름이 길면 글자를 줄여 잘리지 않게 / V106: FTIV 현황판 QR — 조치사항 글자색을 따로 고른 색으로 / V105: FTIV 현황판 QR — 조치사항 글자색을 비가동 내용과 같은 색으로
+const APP_VERSION = "V109";   // V109: FE 듀얼 라인 — 생산순서 B열이 빈 줄은 G열(세부라인)로 라인을 찾음(E2XX M/M/FLVV → Manual Module FLVV), 품목 마스터를 라인별로 / V108: FTIV 현황판 사진을 올리면 지정 메일로도 보냄(불량 공지 메일 스크립트 경유) / V107: FTIV 현황판 QR — 작업자 이름이 길면 글자를 줄여 잘리지 않게 / V106: FTIV 현황판 QR — 조치사항 글자색을 따로 고른 색으로 / V105: FTIV 현황판 QR — 조치사항 글자색을 비가동 내용과 같은 색으로
 // V104 : V104: FTIV 현황판 QR — 새 현황판 양식(( ) 재작업 표기 없음, 리워크 구간 점선 아래 RW 구분, 비가동 글자색, 정시 5번째 칸 숨김)
 // V103 : V103: FTIV 현황판 QR — 불량 칸 6칸(총불량·OPR·OVR·코일조립·코일저항·기타)
 // V102 : V102: FTIV 현황판 QR — 재작업분 ( ) 표기(누적 49(2), 불량 20(10)), 현재 시각은 사진에 넣지 않음
@@ -386,13 +386,17 @@ function parsePlanExcel(wb){
     if(hdrRow>=0){
       const dateAt={};
       for(let c=0;c<=range.e.c;c++){ const ds=excelSerialToDateStr(cell(hdrRow,c)); if(ds) dateAt[c]=ds; }
+      // 대분류(B열)가 빈 줄은 세부라인(G열)로 대분류를 찾음 (예: E2XX 듀얼 라인 M/M/FLVV → Manual Module FLVV)
+      const g2b={};
+      for(let r=0;r<=range.e.r;r++){ const b0=String(cell(r,1)||"").trim(), g0=String(cell(r,6)||"").trim(); if(b0 && g0 && b0!=="소계" && b0!=="ES & GP" && !(g0 in g2b)) g2b[g0]=b0; }
       const rows=[]; let shift=null, lastLine="";
       for(let r=0;r<=range.e.r;r++){
         const fcell=String(cell(r,5)||"");
         if(/주간\s*계획/.test(fcell)){ shift="주간"; lastLine=""; continue; }
         if(/야간\s*계획/.test(fcell)){ shift="야간"; lastLine=""; continue; }
         if(!shift) continue;
-        const bRaw=String(cell(r,1)||"").trim();
+        let bRaw=String(cell(r,1)||"").trim();
+        if(!bRaw) bRaw=g2b[String(cell(r,6)||"").trim()]||"";
         if(bRaw && bRaw!=="소계" && bRaw!=="ES & GP") lastLine=bRaw;
         const line=lastLine; if(!line) continue;
         for(const cStr in dateAt){
@@ -459,8 +463,9 @@ function masterFromPlanRows(rows){
   const m=new Map();
   (rows||[]).forEach(r=>{
     if(!r.name) return;
-    if(!m.has(r.name)) m.set(r.name,{item:r.name, lineName:r.line||"", partNos:new Set()});
-    const e=m.get(r.name);
+    const k=(r.line||"")+"|"+r.name;   // 같은 품명이 두 라인에서 생산(듀얼 라인)되면 라인별로 따로
+    if(!m.has(k)) m.set(k,{item:r.name, lineName:r.line||"", partNos:new Set()});
+    const e=m.get(k);
     if(!e.lineName && r.line) e.lineName=r.line;
     if(r.pno) e.partNos.add(r.pno);
   });
@@ -956,12 +961,12 @@ function MasterPicker({lines, items, value, onChange}){
   }, [lines, value.line]);
   const names = useMemo(()=>{
     const f = value.line ? (items||[]).filter(it=>(it.lineName||"")===value.line) : (items||[]);
-    const arr = f.map(it=>it.item);
+    const arr = [...new Set(f.map(it=>it.item))];
     if(value.name && !arr.includes(value.name)) arr.push(value.name);
     return arr.sort((a,b)=>a.localeCompare(b));
   }, [items, value.line, value.name]);
   const parts = useMemo(()=>{
-    const it = (items||[]).find(x=>x.item===value.name);
+    const it = (items||[]).find(x=>x.item===value.name && (!value.line || (x.lineName||"")===value.line)) || (items||[]).find(x=>x.item===value.name);
     const arr = it ? [...it.partNos] : [];
     if(value.part && !arr.includes(value.part)) arr.push(value.part);
     return arr;
@@ -980,7 +985,7 @@ function MasterPicker({lines, items, value, onChange}){
         <select className={inputCls} value={value.name}
           onChange={e=>{
             const it=(items||[]).find(x=>x.item===e.target.value);
-            const ln = it && it.lineName ? it.lineName : value.line;
+            const ln = value.line || (it && it.lineName) || "";
             onChange({ ...value, name:e.target.value, part:"", line: ln, model: ln||value.model });
           }}>
           <option value="">선택</option>
